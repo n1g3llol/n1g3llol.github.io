@@ -1,1 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ClassChat</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #1e1f22; color: #f2f3f5; height: 100vh; display: flex; justify-content: center; align-items: center; }
+    
+    /* Auth Screen */
+    #auth-screen { background: #2b2d31; padding: 2rem; border-radius: 8px; width: 350px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); text-align: center; }
+    #auth-screen h2 { margin-bottom: 1rem; }
+    input { width: 100%; padding: 10px; margin: 8px 0; border-radius: 5px; border: none; background: #1e1f22; color: white; }
+    button { width: 100%; padding: 10px; margin-top: 10px; border-radius: 5px; border: none; background: #5865f2; color: white; font-weight: bold; cursor: pointer; }
+    button:hover { background: #4752c4; }
+    .secondary-btn { background: #4e5058; margin-top: 5px; }
+    .secondary-btn:hover { background: #6d6f78; }
+    #auth-error { color: #f23f42; font-size: 0.85rem; margin-top: 8px; }
 
+    /* Main App Layout */
+    #app-screen { display: none; width: 100vw; height: 100vh; flex-direction: row; }
+    
+    /* Sidebar */
+    #sidebar { width: 280px; background: #2b2d31; display: flex; flex-direction: column; border-right: 1px solid #1e1f22; }
+    .sidebar-header { padding: 15px; font-weight: bold; border-bottom: 1px solid #1e1f22; display: flex; justify-content: space-between; align-items: center; }
+    .section-title { padding: 12px 15px 5px; font-size: 0.75rem; text-transform: uppercase; color: #949ba4; font-weight: bold; }
+    .list-container { flex: 1; overflow-y: auto; padding: 0 8px; }
+    .list-item { padding: 10px; border-radius: 5px; cursor: pointer; margin-bottom: 2px; display: flex; align-items: center; justify-content: space-between; }
+    .list-item:hover, .list-item.active { background: #35373c; }
+    #new-group-btn { width: auto; padding: 5px 10px; margin: 0; font-size: 0.8rem; }
+
+    /* Chat Area */
+    #chat-area { flex: 1; background: #313338; display: flex; flex-direction: column; }
+    #chat-header { padding: 15px 20px; border-bottom: 1px solid #26272d; font-weight: bold; font-size: 1.1rem; }
+    #messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .msg { max-width: 70%; padding: 10px 14px; border-radius: 8px; background: #2b2d31; word-wrap: break-word; }
+    .msg.mine { align-self: flex-end; background: #5865f2; }
+    .msg-sender { font-size: 0.75rem; color: #b5bac1; margin-bottom: 4px; font-weight: bold; }
+    .msg.mine .msg-sender { color: #e0e3ff; }
+    
+    #input-area { padding: 15px 20px; background: #313338; display: flex; gap: 10px; }
+    #msg-input { flex: 1; margin: 0; background: #383a40; }
+    #send-btn { width: 90px; margin: 0; }
+
+    /* Group Modal */
+    #group-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); justify-content: center; align-items: center; }
+    .modal-box { background: #2b2d31; padding: 20px; border-radius: 8px; width: 320px; }
+    .user-check { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+    .user-check input { width: auto; margin: 0; }
+  </style>
+</head>
+<body>
+
+  <!-- LOGIN / SIGNUP SCREEN -->
+  <div id="auth-screen">
+    <h2>ClassChat</h2>
+    <input type="text" id="username" placeholder="Username (letters/numbers only)">
+    <input type="password" id="password" placeholder="Password (min 6 chars)">
+    <button id="login-btn">Log In</button>
+    <button id="signup-btn" class="secondary-btn">Create Account</button>
+    <div id="auth-error"></div>
+  </div>
+
+  <!-- MAIN CHAT APP -->
+  <div id="app-screen">
+    <div id="sidebar">
+      <div class="sidebar-header">
+        <span id="current-user-display">User</span>
+        <button id="new-group-btn">+ Group</button>
+      </div>
+      
+      <div class="section-title">Your Chats & Groups</div>
+      <div class="list-container" id="chats-list" style="max-height: 45%;"></div>
+
+      <div class="section-title">Classmates (Click to DM)</div>
+      <div class="list-container" id="users-list"></div>
+      
+      <div style="padding: 10px;">
+        <button id="logout-btn" class="secondary-btn">Log Out</button>
+      </div>
+    </div>
+
+    <div id="chat-area">
+      <div id="chat-header">Select a classmate or group to start chatting</div>
+      <div id="messages"></div>
+      <div id="input-area" style="display: none;">
+        <input type="text" id="msg-input" placeholder="Type a message...">
+        <button id="send-btn">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CREATE GROUP MODAL -->
+  <div id="group-modal">
+    <div class="modal-box">
+      <h3>Create Group Chat</h3>
+      <input type="text" id="group-name" placeholder="Group Name">
+      <div id="group-users-checkboxes" style="max-height: 150px; overflow-y: auto; margin: 10px 0;"></div>
+      <button id="create-group-confirm">Create</button>
+      <button id="create-group-cancel" class="secondary-btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- FIREBASE SDK & APP LOGIC -->
+  <script type="module">
+    import { initializeApp } from "https://gstatic.com";
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://gstatic.com";
+    import { getFirestore, doc, setDoc, getDoc, collection, addDoc, query, where, onSnapshot, orderBy, serverTimestamp } from "https://gstatic.com";
+
+    // ⚠️ PASTE YOUR FIREBASE CONFIG HERE ⚠️
+    const firebaseConfig = {
+      apiKey: "AIzaSyAvXeo65QSZshpqZWCduxG83DyYVQh91YQ",
+      authDomain: "classchatforschool.firebaseapp.com",
+      projectId: "classchatforschool",
+      storageBucket: "classchatforschool.firebasestorage.app",
+      messagingSenderId: "256201235871",
+      appId: "1:256201235871:web:0ccff70f3ea7168d42b1aa",
+      measurementId: "G-76PGJ6R0Y6"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let currentUser = null;
+    let currentUsername = "";
+    let activeChatId = null;
+    let unsubscribeMessages = null;
+    let allUsers = {};
+
+    // Auth Actions
+    const getFakeEmail = (user) => `${user.trim().toLowerCase().replace(/[^a-z0-9]/g, '')}@classchat.local`;
+
+    document.getElementById('signup-btn').onclick = async () => {
+      const user = document.getElementById('username').value.trim();
+      const pass = document.getElementById('password').value;
+      if (!user || pass.length < 6) return showError("Enter a username and 6+ char password.");
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, getFakeEmail(user), pass);
+        await setDoc(doc(db, "users", cred.user.uid), { username: user, uid: cred.user.uid });
+      } catch (e) { showError(e.message); }
+    };
+
+    document.getElementById('login-btn').onclick = async () => {
+      const user = document.getElementById('username').value.trim();
+      const pass = document.getElementById('password').value;
+      try {
+        await signInWithEmailAndPassword(auth, getFakeEmail(user), pass);
+      } catch (e) { showError("Invalid login. Check username/password."); }
+    };
+
+    document.getElementById('logout-btn').onclick = () => signOut(auth);
+    function showError(msg) { document.getElementById('auth-error').innerText = msg; }
+
+    // Listen to Login State
+    onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        currentUser = user;
+        const userDoc = await getDoc(doc(db, "users", user.uid));
+        currentUsername = userDoc.exists() ? userDoc.data().username : user.email.split('@')[0];
+        document.getElementById('current-user-display').innerText = `@${currentUsername}`;
+        document.getElementById('auth-screen').style.display = 'none';
+        document.getElementById('app-screen').style.display = 'flex';
+        loadUsers();
+        loadChats();
+      } else {
+        document.getElementById('auth-screen').style.display = 'block';
+        document.getElementById('app-screen').style.display = 'none';
+      }
+    });
+
+    // Load All Classmates
+    function loadUsers() {
+      onSnapshot(collection(db, "users"), (snap) => {
+        const usersList = document.getElementById('users-list');
+        usersList.innerHTML = '';
+        allUsers = {};
+        snap.forEach(doc => {
+          const data = doc.data();
+          allUsers[data.uid] = data.username;
+          if (data.uid !== currentUser.uid) {
+            const div = document.createElement('div');
+            div.className = 'list-item';
+            div.innerText = data.username;
+            div.onclick = () => openDM(data.uid, data.username);
+            usersList.appendChild(div);
+          }
+        });
+      });
+    }
+
+    // Load User's DMs and Groups
+    function loadChats() {
+      const q = query(collection(db, "chats"), where("members", "array-contains", currentUser.uid));
+      onSnapshot(q, (snap) => {
+        const chatsList = document.getElementById('chats-list');
+        chatsList.innerHTML = '';
+        snap.forEach(doc => {
+          const chat = doc.data();
+          const div = document.createElement('div');
+          div.className = `list-item ${doc.id === activeChatId ? 'active' : ''}`;
+          
+          let displayName = chat.name;
+          if (!chat.isGroup) {
+            const otherUid = chat.members.find(id => id !== currentUser.uid);
+            displayName = allUsers[otherUid] || "Direct Message";
+          }
+          div.innerText = (chat.isGroup ? "# " : "@ ") + displayName;
+          div.onclick = () => selectChat(doc.id, displayName);
+          chatsList.appendChild(div);
+        });
+      });
+    }
+
+    // Start or Open a 1-on-1 DM
+    async function openDM(otherUid, otherName) {
+      const dmId = [currentUser.uid, otherUid].sort().join('_');
+      const chatRef = doc(db, "chats", dmId);
+      const chatSnap = await getDoc(chatRef);
+      if (!chatSnap.exists()) {
+        await setDoc(chatRef, {
+          isGroup: false,
+          members: [currentUser.uid, otherUid],
+          createdAt: serverTimestamp()
+        });
+      }
+      selectChat(dmId, otherName);
+    }
+
+    // Open Chat Window & Stream Messages
+    function selectChat(chatId, title) {
+      activeChatId = chatId;
+      document.getElementById('chat-header').innerText = title;
+      document.getElementById('input-area').style.display = 'flex';
+      if (unsubscribeMessages) unsubscribeMessages();
+      const q = query(collection(db, "chats", chatId, "messages"), orderBy("timestamp", "asc"));
+      unsubscribeMessages = onSnapshot(q, (snap) => {
+        const msgBox = document.getElementById('messages');
+        msgBox.innerHTML = '';
+        snap.forEach(doc => {
+          const m = doc.data();
+          const div = document.createElement('div');
+          const isMine = m.senderId === currentUser.uid;
+          div.className = `msg ${isMine ? 'mine' : ''}`;
+          div.innerHTML = `<div class="msg-sender">${m.senderName}</div><div>${escapeHTML(m.text)}</div>`;
+          msgBox.appendChild(div);
+        });
+        msgBox.scrollTop = msgBox.scrollHeight;
+      });
+    }
+
+    // Send Message
+    async function sendMessage() {
+      const input = document.getElementById('msg-input');
+      const text = input.value.trim();
+      if (!text || !activeChatId) return;
+      input.value = '';
+      await addDoc(collection(db, "chats", activeChatId, "messages"), {
+        text: text,
+        senderId: currentUser.uid,
+        senderName: currentUsername,
+        timestamp: serverTimestamp()
+      });
+    }
+
+    document.getElementById('send-btn').onclick = sendMessage;
+    document.getElementById('msg-input').onkeypress = (e) => { if (e.key === 'Enter') sendMessage(); };
+
+    // Group Creation Modal Logic
+    document.getElementById('new-group-btn').onclick = () => {
+      const box = document.getElementById('group-users-checkboxes');
+      box.innerHTML = '';
+      Object.entries(allUsers).forEach(([uid, name]) => {
+        if (uid !== currentUser.uid) {
+          box.innerHTML += `<label class="user-check"><input type="checkbox" value="${uid}"> ${name}</label>`;
+        }
+      });
+      document.getElementById('group-modal').style.display = 'flex';
+    };
+
+    document.getElementById('create-group-cancel').onclick = () => document.getElementById('group-modal').style.display = 'none';
+
+    document.getElementById('create-group-confirm').onclick = async () => {
+      const name = document.getElementById('group-name').value.trim();
+      const checked = Array.from(document.querySelectorAll('#group-users-checkboxes input:checked')).map(cb => cb.value);
+      if (!name || checked.length === 0) return alert("Enter a group name and select at least 1 classmate.");
+      const members = [currentUser.uid, ...checked];
+      const docRef = await addDoc(collection(db, "chats"), {
+        name: name,
+        isGroup: true,
+        members: members,
+        createdAt: serverTimestamp()
+      });
+      document.getElementById('group-modal').style.display = 'none';
+      document.getElementById('group-name').value = '';
+      selectChat(docRef.id, name);
+    };
+
+    // Prevent HTML injection in messages
+    function escapeHTML(str) {
+      return str.replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag]));
+    }
