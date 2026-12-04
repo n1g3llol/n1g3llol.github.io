@@ -102,13 +102,12 @@
     </div>
   </div>
 
-  <!-- FIREBASE SDK & APP LOGIC -->
+    <!-- FIREBASE SDK & APP LOGIC -->
   <script type="module">
     import { initializeApp } from "https://gstatic.com";
     import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://gstatic.com";
     import { getFirestore, doc, setDoc, getDoc, collection, addDoc, query, where, onSnapshot, orderBy, serverTimestamp } from "https://gstatic.com";
 
-    // ⚠️ PASTE YOUR FIREBASE CONFIG HERE ⚠️
     const firebaseConfig = {
       apiKey: "AIzaSyAvXeo65QSZshpqZWCduxG83DyYVQh91YQ",
       authDomain: "classchatforschool.firebaseapp.com",
@@ -129,7 +128,6 @@
     let unsubscribeMessages = null;
     let allUsers = {};
 
-    // Auth Actions
     const getFakeEmail = (user) => `${user.trim().toLowerCase().replace(/[^a-z0-9]/g, '')}@classchat.local`;
 
     document.getElementById('signup-btn').onclick = async () => {
@@ -153,7 +151,6 @@
     document.getElementById('logout-btn').onclick = () => signOut(auth);
     function showError(msg) { document.getElementById('auth-error').innerText = msg; }
 
-    // Listen to Login State
     onAuthStateChanged(auth, async (user) => {
       if (user) {
         currentUser = user;
@@ -170,7 +167,6 @@
       }
     });
 
-    // Load All Classmates
     function loadUsers() {
       onSnapshot(collection(db, "users"), (snap) => {
         const usersList = document.getElementById('users-list');
@@ -190,7 +186,6 @@
       });
     }
 
-    // Load User's DMs and Groups
     function loadChats() {
       const q = query(collection(db, "chats"), where("members", "array-contains", currentUser.uid));
       onSnapshot(q, (snap) => {
@@ -200,7 +195,6 @@
           const chat = doc.data();
           const div = document.createElement('div');
           div.className = `list-item ${doc.id === activeChatId ? 'active' : ''}`;
-          
           let displayName = chat.name;
           if (!chat.isGroup) {
             const otherUid = chat.members.find(id => id !== currentUser.uid);
@@ -213,7 +207,6 @@
       });
     }
 
-    // Start or Open a 1-on-1 DM
     async function openDM(otherUid, otherName) {
       const dmId = [currentUser.uid, otherUid].sort().join('_');
       const chatRef = doc(db, "chats", dmId);
@@ -228,7 +221,6 @@
       selectChat(dmId, otherName);
     }
 
-    // Open Chat Window & Stream Messages
     function selectChat(chatId, title) {
       activeChatId = chatId;
       document.getElementById('chat-header').innerText = title;
@@ -250,7 +242,6 @@
       });
     }
 
-    // Send Message
     async function sendMessage() {
       const input = document.getElementById('msg-input');
       const text = input.value.trim();
@@ -267,7 +258,6 @@
     document.getElementById('send-btn').onclick = sendMessage;
     document.getElementById('msg-input').onkeypress = (e) => { if (e.key === 'Enter') sendMessage(); };
 
-    // Group Creation Modal Logic
     document.getElementById('new-group-btn').onclick = () => {
       const box = document.getElementById('group-users-checkboxes');
       box.innerHTML = '';
@@ -297,7 +287,9 @@
       selectChat(docRef.id, name);
     };
 
-    // Prevent HTML injection in messages
     function escapeHTML(str) {
       return str.replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag]));
     }
+  </script>
+</body>
+</html>
